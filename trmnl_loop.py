@@ -113,19 +113,27 @@ def display_batch():
     import hashlib
     
     # Read requested format and dimensions from query parameters
-    img_format = request.args.get("format", "1bit").lower()
-    if img_format not in ["1bit", "3color", "4gray"]:
-        logger.warning(f"Unknown image format requested: '{img_format}'. Defaulting to '1bit'.")
+    allowed_formats = {"1bit": "1bit", "3color": "3color", "4gray": "4gray"}
+    raw_format = request.args.get("format", "1bit").lower()
+    img_format = allowed_formats.get(raw_format)
+    if img_format is None:
+        safe_format = raw_format.replace("\r", "").replace("\n", "")
+        logger.warning(f"Unknown image format requested: '{safe_format}'. Defaulting to '1bit'.")
         img_format = "1bit"
 
+    max_dimension = 4096
     try:
         width = int(request.args.get("width", 800))
+        if not (1 <= width <= max_dimension):
+            raise ValueError("width out of range")
     except ValueError:
         logger.warning("Invalid width query parameter. Defaulting to 800.")
         width = 800
 
     try:
         height = int(request.args.get("height", 480))
+        if not (1 <= height <= max_dimension):
+            raise ValueError("height out of range")
     except ValueError:
         logger.warning("Invalid height query parameter. Defaulting to 480.")
         height = 480
@@ -196,6 +204,12 @@ def download_and_convert_image(url, img_format="1bit", width=800, height=480):
     * '3color': Red/Black/White panel (two planes = width * height / 4 bytes)
     * '4gray': 4-level grayscale (2 bits per pixel = width * height / 4 bytes)
     """
+    max_dimension = 4096
+    width = int(width)
+    height = int(height)
+    if not (1 <= width <= max_dimension) or not (1 <= height <= max_dimension):
+        raise ValueError(f"Image dimensions out of bounds: {width}x{height}")
+
     resp = requests.get(url, timeout=10)
     if resp.status_code != 200:
         raise Exception(f"HTTP {resp.status_code} when downloading image")
@@ -327,4 +341,4 @@ def download_boot_app0():
 
 if __name__ == '__main__':
     # Run development server on port 5000 if executed directly
-    app.run(host='0.0.0.0', port=5000)
+    app.run(host=os.environ.get('HOST', '127.0.0.1'), port=int(os.environ.get('PORT', '5000')))
